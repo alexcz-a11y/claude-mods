@@ -3,7 +3,7 @@ import type { Engine } from 'claude-code/testing'
 
 import { bandLine } from '../hooks/band.ts'
 import { reminder } from '../hooks/load.ts'
-import { HOME, KEYS, attach, listingOf, picks, start, submit, world } from './support/world.ts'
+import { HOME, KEYS, agentLoads, attach, listingOf, picks, start, submit, world } from './support/world.ts'
 
 const ABOVE = { plugin: 'skill-pilot', component: 'AbovePrompt', requestId: 'band', surface: 'terminal', props: { hasSurvey: false, isCollapsed: false, isWorking: true, maxRows: 12, bodyColumns: 120, scroll: { offset: 0, bodyRows: 12 }, view: {} } } as const
 
@@ -58,7 +58,7 @@ test('输入框上方：推荐并加载后显示 ✓ 已加载', { options: KEYS
 })
 
 test('退路：第二步起还没加载就提醒一次；agent 加载后变成 ✓', { options: KEYS }, async ($, on) => {
-  const w = world($, on, { files: FILES, answer: picks('deploy') })
+  const w = world($, on, { files: FILES, answer: picks('deploy'), skillText: () => ({ text: 'Base directory for this skill: /h/.claude/skills/deploy\n\nRun it.', frontmatter: { 'allowed-tools': 'Bash' } }) })
   await start($)
   await attach($, listingOf([GRILL, DEPLOY]))
   await submit($, 'Deploy to staging.')
@@ -77,7 +77,10 @@ test('退路：第二步起还没加载就提醒一次；agent 加载后变成 �
   await step(2)
   expect(w.appended.length).toBe(1)
   expect(JSON.stringify(w.appended[0])).toContain(JSON.stringify(reminder('deploy')).slice(1, -1))
-  await $.skill.prompt({ skill: 'deploy', text: 'Base directory for this skill: /h/.claude/skills/deploy\n\nRun it.', frontmatter: { 'allowed-tools': 'Bash' }, source: 'userSettings' } as never)
+  // A subagent's load of it does not tick it; the main agent's does.
+  await agentLoads($, 'deploy', 'agent-1')
+  expect(await bandText($)).toBe('skill · deploy … 等 agent 加载')
+  await agentLoads($, 'deploy')
   expect(await bandText($)).toBe('skill · deploy ✓ 已加载')
 })
 

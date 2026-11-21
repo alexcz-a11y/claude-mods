@@ -14,7 +14,7 @@ import type { Judgement } from '../suggest.ts'
 import type { BandState, TurnState } from '../../types'
 import { userOnlyNames } from './catalog.ts'
 import { judge } from './judge.ts'
-import { deliver, onSkillPrompt } from './load.ts'
+import { deliver, markLoaded, onSkillPrompt, unmarkLoaded } from './load.ts'
 
 const SKILLS = atom({ plugin: 'skill-pilot', key: 'skills' } as const, [])
 const TURN = atom({ plugin: 'skill-pilot', key: 'turn' } as const, null)
@@ -48,8 +48,9 @@ async function judgeAndDeliver($: EngineInterface, cfg: Config, skills: Skill[],
  * At prompt.submit: the blocks to put beside a message you sent (null: none). With no candidate yet (a session's first
  * message comes before the first listing, measured on 2.1.327) the message is held for its turn's first listing.
  */
-export async function submitFlow($: EngineInterface, cfg: Config, m: { text: string; origin: string | undefined; turnId: string | undefined }): Promise<string[] | null> {
-  if (m.origin === undefined || !PERSON.includes(m.origin) || m.turnId !== undefined) return null
+export async function submitFlow($: EngineInterface, cfg: Config, m: { text: string; origin: string | undefined; turnId: string | undefined; command: string | undefined }): Promise<string[] | null> {
+  // A slash command is not a message to judge: a skill's /name loads it (afterSubmit), the others never reach the model.
+  if (m.origin === undefined || !PERSON.includes(m.origin) || m.turnId !== undefined || m.command !== undefined) return null
   if (!canAsk(cfg)) {
     await setBand($, { phase: 'no-key', result: null, delivery: null })
     return null
@@ -64,6 +65,31 @@ export async function submitFlow($: EngineInterface, cfg: Config, m: { text: str
   await update($, TURN, (t) => (t !== null && t.text === m.text ? { ...t, result: out.result, delivery: out.delivery } : t))
   await setBand($, { phase: 'done', result: out.result, delivery: out.delivery })
   return out.blocks
+}
+
+/**
+ * After prompt.submit's next: a dropped message (a settings hook's block, a usage limit) was never read, so the skill
+ * loaded beside it is not loaded and the message is not held for a listing; a person's /name of a listed skill loaded it.
+ */
+export async function afterSubmit($: EngineInterface, m: { text: string; command: string | undefined; dropped: boolean }): Promise<null> {
+  if (m.dropped) {
+    const box = { name: null as string | null, ours: false }
+    await update($, TURN, (t) => {
+      box.ours = t !== null && t.turnId === null && t.text === m.text
+      box.name = box.ours && t?.delivery?.route === 'injected' ? t.delivery.name : null
+      return box.ours ? null : t
+    })
+    if (box.name !== null) await unmarkLoaded($, box.name)
+    if (box.ours) await setBand($, { phase: 'idle', result: null, delivery: null })
+    return null
+  }
+  if (m.command === undefined) return null
+  const skills = await read($, SKILLS)
+  const named = skills.filter((s) => s.name === m.command || s.name.endsWith(':' + m.command))
+  const exact = named.find((s) => s.name === m.command)
+  const name = exact?.name ?? (named.length === 1 ? named[0]!.name : null)
+  if (name !== null) await markLoaded($, name)
+  return null
 }
 
 /** At a main-loop turn.start: the held judgement of this text belongs to this turn. */
@@ -98,10 +124,15 @@ export async function foldFlow($: EngineInterface, cfg: Config, text: string): P
   return { text: out.blocks.length === 0 ? folded : [folded, ...out.blocks].join('\n\n') }
 }
 
-/** Every skill.prompt the chain answered: kept by the catalog; an agent's own load of the skill it was asked to load ticks it. */
+/** Every skill.prompt the chain answered: what it tells of the skill is kept by the catalog. */
 export async function noteLoad($: EngineInterface, e: SkillPromptInput, text: string): Promise<null> {
-  const { name, ours } = await onSkillPrompt($, e, text)
-  if (ours) return null
+  await onSkillPrompt($, e, text)
+  return null
+}
+
+/** The main agent's own Skill call that ran: the skill is loaded, and ticks the message's skill when it was asked of it. */
+export async function noteMainLoad($: EngineInterface, name: string): Promise<null> {
+  await markLoaded($, name)
   const box = { ticked: null as TurnState | null }
   await update($, TURN, (t) => {
     const d = t?.delivery

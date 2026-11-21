@@ -58,11 +58,19 @@ export function infoFrom(path: string, text: string): SkillInfo {
 
 const BASE_LINE = /^Base directory for this skill: [^\n]*\n+/
 
-/** What skill.prompt tells of a skill as it is loaded: its frontmatter and path, and its text (less the engine's first line). */
-export function infoFromPrompt(e: { path?: string; frontmatter?: Record<string, unknown> }, text: string): SkillInfo {
+// Sources whose skills have no file to read (a built-in's frontmatter is {}, its grants are in code): never loaded for the agent.
+const FILELESS: readonly string[] = ['built-in', 'mcp', 'syncedSkills']
+
+/**
+ * What skill.prompt tells of a skill as it is loaded: its frontmatter and path, and its text (less the engine's first
+ * line). With no file, a frontmatter the engine could not read, or a source without files, the path is null: what the
+ * frontmatter says is then not known, and the skill is asked of the agent (routeOf).
+ */
+export function infoFromPrompt(e: { path?: string; frontmatter?: Record<string, unknown>; source?: string; frontmatterProblem?: string }, text: string): SkillInfo {
   const fm = e.frontmatter ?? {}
+  const known = e.path !== undefined && e.frontmatterProblem === undefined && !FILELESS.includes(e.source ?? '')
   return {
-    path: e.path ?? null,
+    path: known ? (e.path ?? null) : null,
     keys: Object.keys(fm),
     userOnly: fm['disable-model-invocation'] === true,
     descriptionFull: typeof fm.description === 'string' ? fm.description : '',

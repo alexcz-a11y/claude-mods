@@ -14,6 +14,10 @@ export type WorldOptions = {
   files?: Record<string, string>
   /** What skill.prompt gives for a skill the mod loads through $.tool.call; null: the call throws. */
   skillText?: (skill: string) => { text: string; frontmatter?: Record<string, unknown>; path?: string } | null
+  /** What a settings hook beneath does with a submitted prompt: a reason drops it; null or left out lets it in. */
+  drop?: (text: string) => string | null
+  /** The person's permission rules for the Skill tool, by skill: left out, allow. */
+  check?: (skill: string) => 'allow' | 'ask' | 'deny'
 }
 
 /** The test's engine comes first: the Skill tool's stub raises skill.prompt through it, as the engine does inside the call. */
@@ -24,6 +28,8 @@ export function world(engine: Engine, on: On, o: WorldOptions = {}) {
   const toolCalls: string[] = []
   const submitted: { text: string; context: readonly string[] | undefined }[] = []
   const appended: unknown[] = []
+  /** Every $.tool.check of the Skill tool, by skill. */
+  const checks: string[] = []
   on('http.fetch', async (_$, e) => {
     const body = JSON.parse(String(e.init?.body ?? '{}'))
     fetched.push(body)
@@ -38,6 +44,14 @@ export function world(engine: Engine, on: On, o: WorldOptions = {}) {
     if (text === undefined) throw new Error('ENOENT: ' + e.path)
     return { value: text }
   })
+  // A query (no tool_use_id: a mod's $.tool.check) answers by the person's rules; the check inside a mod's own
+  // $.tool.call lets it run, as the engine does (an ask becomes an allow, the person's denies don't cover it).
+  on('tool.check', (_$, e) => {
+    if (e.tool_use_id !== undefined) return { decision: 'allow' } as never
+    const skill = String((e.input as { skill?: unknown } | undefined)?.skill)
+    checks.push(skill)
+    return { decision: o.check?.(skill) ?? 'allow' } as never
+  })
   on('tool.call', async (_$, e) => {
     const skill = String((e as { skill?: unknown }).skill)
     toolCalls.push(skill)
@@ -47,6 +61,8 @@ export function world(engine: Engine, on: On, o: WorldOptions = {}) {
     return { result: { success: true, commandName: skill }, text: 'Launching skill: ' + skill } as never
   })
   on('prompt.submit', (_$, e) => {
+    const reason = o.drop?.(e.text) ?? null
+    if (reason !== null) return { drop: reason } as never
     submitted.push({ text: e.text, context: e.context })
     return { text: e.text, context: e.context }
   })
@@ -63,15 +79,20 @@ export function world(engine: Engine, on: On, o: WorldOptions = {}) {
     appended.push(e)
     return next(e)
   })
-  return { clock, fetched, reads, toolCalls, submitted, appended }
+  return { clock, fetched, reads, toolCalls, checks, submitted, appended }
 }
 
 export function start($: Engine) {
   return $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
 }
 
-export function submit($: Engine, text: string, origin: PromptOrigin = { kind: 'composer' }, o: { turnId?: string } = {}) {
-  return $.prompt.submit({ text, wait: false, origin, ...(o.turnId === undefined ? {} : { turnId: o.turnId }) })
+export function submit($: Engine, text: string, origin: PromptOrigin = { kind: 'composer' }, o: { turnId?: string; command?: { name: string; args: string } } = {}) {
+  return $.prompt.submit({ text, wait: false, origin, ...(o.turnId === undefined ? {} : { turnId: o.turnId }), ...(o.command === undefined ? {} : { command: o.command }) })
+}
+
+/** The main agent's own Skill call (agentId: a subagent's), as the engine raises it. */
+export function agentLoads($: Engine, skill: string, agentId?: string) {
+  return $.tool.call({ tool: 'Skill', skill, tool_use_id: 'toolu_' + skill, ...(agentId === undefined ? {} : { agentId }) } as never)
 }
 
 export function attach($: Engine, text: string, agentId?: string) {

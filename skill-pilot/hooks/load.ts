@@ -20,7 +20,7 @@ export function sameSkill(listed: string, e: { skill: string; pluginName?: strin
 /** Loaded for the agent only when the file is known and its frontmatter has no key that does more than add text. */
 export function routeOf(info: SkillInfo | null, inContext: boolean): 'in-context' | 'inject' | 'ask' {
   if (inContext) return 'in-context'
-  return info === null || isRisky(info.keys) ? 'ask' : 'inject'
+  return info === null || info.path === null || isRisky(info.keys) ? 'ask' : 'inject'
 }
 
 export function injectBlock(name: string, text: string): string {

@@ -22,6 +22,12 @@ export async function deliver($: EngineInterface, skill: Skill): Promise<Deliver
   const inContext = (await read($, LOADED)).includes(name)
   if (inContext) return { name, route: 'in-context', loaded: true, block: relevanceBlock(name) }
   if (routeOf(await infoOf($, name), false) === 'ask') return asked(name)
+  // $.tool.call runs past the person's rules (an ask becomes an allow, their denies don't cover it): ask them first.
+  const decision = await $.tool.check({ tool: 'Skill', input: { skill: name } }).then(
+    (r) => r.decision,
+    () => 'deny' as const,
+  )
+  if (decision !== 'allow') return asked(name)
   pending.add(name)
   captured.delete(name)
   try {
@@ -42,21 +48,30 @@ export async function markLoaded($: EngineInterface, name: string): Promise<void
   await update($, LOADED, (l) => (l.includes(name) ? l : [...l, name]))
 }
 
+/** A message whose skill this mod loaded did not go in (dropped): the agent never read it. */
+export async function unmarkLoaded($: EngineInterface, name: string): Promise<void> {
+  await update($, LOADED, (l) => l.filter((n) => n !== name))
+}
+
+/** Whether this mod is loading the skill right now (its own $.tool.call, heard by its own tool.call hook). */
+export function isOurs(name: string): boolean {
+  return pending.has(name)
+}
+
 /** After a compaction the text this mod put in may be gone: every skill may be loaded again. */
 export async function forgetLoaded($: EngineInterface): Promise<void> {
   await update($, LOADED, () => [])
 }
 
 /**
- * Every skill.prompt, once the chain has answered: what it tells of the skill is kept; this mod's own load is captured
- * for deliver(); an agent's own load is marked loaded. The listing's name of the skill, and whether the load was this mod's.
+ * Every skill.prompt, once the chain has answered: what it tells of the skill is kept, and this mod's own load is
+ * captured for deliver(). Nothing is marked loaded here: skill.prompt carries no agentId, and a subagent's load or
+ * preload raises it too. The main agent's loads are marked at its Skill call (noteMainLoad), a person's /name at
+ * prompt.submit.
  */
-export async function onSkillPrompt($: EngineInterface, e: SkillPromptInput, text: string): Promise<{ name: string; ours: boolean }> {
+export async function onSkillPrompt($: EngineInterface, e: SkillPromptInput, text: string): Promise<void> {
   const name = listedName(e)
-  const info = infoFromPrompt({ path: e.path, frontmatter: e.frontmatter as Record<string, unknown> }, text)
+  const info = infoFromPrompt({ path: e.path, frontmatter: e.frontmatter as Record<string, unknown>, source: e.source, frontmatterProblem: e.frontmatterProblem }, text)
   await learn($, name, info)
-  const ours = pending.has(name)
-  if (ours) captured.set(name, { text, keys: info.keys })
-  else await markLoaded($, name)
-  return { name, ours }
+  if (pending.has(name)) captured.set(name, { text, keys: info.keys })
 }
