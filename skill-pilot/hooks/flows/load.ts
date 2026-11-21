@@ -1,0 +1,61 @@
+// Loading a skill for the agent through the engine's own Skill tool, and noticing every load (design goal 3).
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, SkillPromptInput } from 'claude-code'
+
+import { infoFromPrompt } from '../catalog.ts'
+import type { Skill } from '../listing.ts'
+import { afterCapture, asked, listedName, relevanceBlock, routeOf } from '../load.ts'
+import type { Delivery } from '../load.ts'
+import { infoOf, learn } from './catalog.ts'
+
+const LOADED = atom({ plugin: 'skill-pilot', key: 'loaded' } as const, [])
+
+// The skills this mod is loading right now, and the text skill.prompt gave for each. Only the span of one $.tool.call
+// uses them: the engine runs skill.prompt inside that call (measured on 2.1.330). A hot reload in between loses one
+// load, and that message's skill is asked of the agent instead.
+const pending = new Set<string>()
+const captured = new Map<string, { text: string; keys: string[] }>()
+
+/** The picked skill to the agent: as a note when already loaded this session, its text when safe, else asked of it. */
+export async function deliver($: EngineInterface, skill: Skill): Promise<Delivery> {
+  const name = skill.name
+  const inContext = (await read($, LOADED)).includes(name)
+  if (inContext) return { name, route: 'in-context', loaded: true, block: relevanceBlock(name) }
+  if (routeOf(await infoOf($, name), false) === 'ask') return asked(name)
+  pending.add(name)
+  captured.delete(name)
+  try {
+    await $.tool.call({ tool: 'Skill', skill: name })
+  } catch {
+    return asked(name)
+  } finally {
+    pending.delete(name)
+  }
+  const got = captured.get(name) ?? null
+  captured.delete(name)
+  const d = afterCapture(name, got)
+  if (d.route === 'injected') await markLoaded($, name)
+  return d
+}
+
+export async function markLoaded($: EngineInterface, name: string): Promise<void> {
+  await update($, LOADED, (l) => (l.includes(name) ? l : [...l, name]))
+}
+
+/** After a compaction the text this mod put in may be gone: every skill may be loaded again. */
+export async function forgetLoaded($: EngineInterface): Promise<void> {
+  await update($, LOADED, () => [])
+}
+
+/**
+ * Every skill.prompt, once the chain has answered: what it tells of the skill is kept; this mod's own load is captured
+ * for deliver(); an agent's own load is marked loaded. The listing's name of the skill.
+ */
+export async function onSkillPrompt($: EngineInterface, e: SkillPromptInput, text: string): Promise<string> {
+  const name = listedName(e)
+  const info = infoFromPrompt({ path: e.path, frontmatter: e.frontmatter as Record<string, unknown> }, text)
+  await learn($, name, info)
+  if (pending.has(name)) captured.set(name, { text, keys: info.keys })
+  else await markLoaded($, name)
+  return name
+}

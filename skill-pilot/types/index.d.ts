@@ -19,6 +19,8 @@ declare module 'claude-code' {
     'skill-pilot': {
       /** Per skill name: what is known of its file this session; null when looked for and not found. */
       known: Record<string, SkillInfo | null>
+      /** The skills loaded this session (by this mod or by the agent), until a compaction. */
+      loaded: string[]
     }
   }
 }
