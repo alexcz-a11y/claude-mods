@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { ImageEntry } from '../types'
-import { CELL_ASPECT, classify, findImages, imageSources, fingerprint, fitCells, ORIGIN_LABEL, pngSize } from './core'
+import { CELL_ASPECT, classify, findImages, imageSources, fingerprint, fitCells, ORIGIN_LABEL, pngSize, readsImageFiles } from './core'
 import type { FoundImage, Origin } from './core'
 
 const PANE = 'image-pane'
@@ -17,8 +17,8 @@ const calls = atom({ plugin: 'image-pane', key: 'calls' } as const, [])
 // 解码 stdin 的 base64，留作 <n>.orig.<ext>，「打开原图」找不到真实来源时打开它。
 // 显示用的 PNG 先从真实来源 $4（Read 的文件、贴图的原文件）做：引擎给的那份已缩小并可能重编码成 JPEG，
 // 透明背景已经丢了。来源读不到或不是图片，再回退到 stdin 那份。非 PNG 用 sips 转成 PNG（macOS 才有 sips，别处只收 PNG）。
-// 报宽高，再把超过 2 MiB 的缩小：iTerm2 只画 `{ png }` 字节，字节最多 2 MiB。
-const SAVE = `dir=$1; name=$2; mt=$3; src=$4
+// 报宽高，再缩小：长边超过 $5 的缩到 $5，文件超过 $6 字节的继续缩（见 FILE_LIMITS、BYTES_LIMITS）。
+const SAVE = `dir=$1; name=$2; mt=$3; src=$4; max=$5; bytes=$6
 mkdir -p "$dir" || exit 1
 ext=\${mt#image/}; orig="$dir/$name.orig.$ext"; png="$dir/$name.png"
 base64 -d > "$orig" || exit 1
@@ -37,13 +37,19 @@ if [ -z "$done" ]; then
   fi
 fi
 sips -g pixelWidth -g pixelHeight "$png" 2>/dev/null | awk '/pixelWidth/{w=$2}/pixelHeight/{h=$2}END{print w" "h}'
-# 长边超过 1600 先缩到 1600：栏宽画不出更多像素，而 herdr 把图解成 RGBA 再转给外层终端，
-# 3248×2122 解开约 27 MiB，base64 后超过它 32 MiB 的图形帧上限，整张被丢掉，栏里只剩空白。
-sips -g pixelWidth -g pixelHeight "$png" 2>/dev/null | awk '/pixel/{if($2>1600)big=1}END{exit !big}' && sips -Z 1600 "$png" >/dev/null 2>&1
-for side in 1600 1200 800 500; do
-  [ "$(wc -c < "$png")" -le 2000000 ] && break
+# 长边超过 $max 先缩到 $max。
+sips -g pixelWidth -g pixelHeight "$png" 2>/dev/null | awk -v m="$max" '/pixel/{if($2>m)big=1}END{exit !big}' && sips -Z "$max" "$png" >/dev/null 2>&1
+for side in "$max" $((max * 3 / 4)) $((max / 2)) $((max / 3)); do
+  [ "$(wc -c < "$png")" -le "$bytes" ] && break
   sips -Z $side "$png" >/dev/null 2>&1 || break
 done`
+
+// 终端自己读文件时（readsImageFiles）：长边 1600，栏宽画不出更多像素；herdr 把图解成 RGBA 再转给外层终端，
+// 3248×2122 解开约 27 MiB，base64 后超过它 32 MiB 的图形帧上限，整张被丢掉，栏里只剩空白。
+const FILE_LIMITS = ['1600', '2000000']
+// 送字节时：每张新图的字节都要经过 Claude Code 写给终端。在 herdr 里实测（0.3.0）约 2.2 MB 冻住输入 2.4–4.2 秒、
+// 约 0.7 MB 冻住 0.7–0.9 秒，所以缩到长边 1000、不超过 1 MB（Image 的字节上限是 2 MiB）。iTerm2 直连时没有实测。
+const BYTES_LIMITS = ['1000', '1000000']
 
 // 画图用的 base64，按序号缓存，免得每次重绘都读 2 MiB 文件。
 // 热重载后清空，代价只是下一次重绘再读一次文件。
@@ -80,6 +86,8 @@ function noteUses(blocks: readonly unknown[]) {
 // 只在终端里工作：session.start 时没有终端（Claude Desktop、-p、SDK）就整个 mod 不动。
 // 热重载会重跑 session.start，所以放模块变量即可，丢了会在下一次 session.start 补回。
 let isTerminal = false
+// 终端能不能自己读图片文件（readsImageFiles），session.start 时从环境变量判断；同上，热重载后补回。
+let readsFiles = false
 
 export const register: Register = (on, options) => {
   // 换了字体或行距时在 /config 里改；终端里 `printf '\e[16t'` 回报的 `6;高;宽` 相除就是它。
@@ -89,6 +97,13 @@ export const register: Register = (on, options) => {
     const surfaces = await $.session.surfaces()
     isTerminal = e.surface === 'terminal' || surfaces.includes('terminal')
     if (!isTerminal) return next(e)
+    readsFiles = readsImageFiles({
+      termProgram: await $.env.get('TERM_PROGRAM'),
+      term: await $.env.get('TERM'),
+      kittyWindow: await $.env.get('KITTY_WINDOW_ID'),
+      ssh: await $.env.get('SSH_CONNECTION'),
+      tmux: await $.env.get('TMUX'),
+    })
 
     await $.command.register({
       name: 'images',
@@ -177,7 +192,8 @@ export const register: Register = (on, options) => {
     const size = fitCells(one.width, one.height, bodyColumns, scroll.bodyRows - 4, aspect)
     const alt = `${ORIGIN_LABEL[one.origin]} ${one.sourcePath ?? one.file ?? ''}`.trim()
     const time = new Date(one.at).toTimeString().slice(0, 5)
-    const png = await pngOf($, one)
+    // 终端能读文件时只给路径，图片字节不经过 $ 和 pty；否则送 PNG 字节。
+    const source = readsFiles && one.file ? { file: one.file, format: 'png' as const } : await pngOf($, one).then(png => (png ? { png } : null))
     // Image 不接受点击，叠按钮又会盖掉像素，所以只能用按钮或热键打开。
     const target = one.sourcePath ?? one.original
     const open = () => void openOriginal($, one)
@@ -190,8 +206,8 @@ export const register: Register = (on, options) => {
           {one.agentId ? ` · 子 agent ${one.agentId.slice(0, 8)}` : ''}
           <Text dimColor> {time}{one.width ? ` · ${one.width}×${one.height}` : ''}</Text>
         </Text>
-        {png ? (
-          <Image key="shown" source={{ png }} columns={size.columns} rows={size.rows} alt={alt} />
+        {source ? (
+          <Image key="shown" source={source} columns={size.columns} rows={size.rows} alt={alt} />
         ) : (
           <Text dimColor>（这张图没能转成 PNG，无法显示：{one.mediaType}）</Text>
         )}
@@ -252,7 +268,7 @@ async function collect($: EngineInterface, found: FoundImage[], meta: Meta) {
     try {
       // 一次收到几张图时对不上哪张是来源，只在一张时用它。
       const source = fresh.length === 1 ? (meta.sourcePath ?? '') : ''
-      const run = await $.process.run(['/bin/sh', '-c', SAVE, 'sh', dir, String(n), f.mediaType, source], {
+      const run = await $.process.run(['/bin/sh', '-c', SAVE, 'sh', dir, String(n), f.mediaType, source, ...(readsFiles ? FILE_LIMITS : BYTES_LIMITS)], {
         stdin: f.base64,
         timeoutMs: 8000,
       })
