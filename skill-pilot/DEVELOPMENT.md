@@ -17,4 +17,9 @@
 - `$.tool.call({ tool: 'Skill', skill })` 约 11 ms 返回 `{ result: { success, commandName }, text: 'Launching skill: X' }`；skill 的正文不进对话。引擎在这次调用里发出 `skill.prompt`，hook 能看到 `e.skill`、`e.path`、`e.frontmatter` 和以 "Base directory for this skill: …" 开头的正文。
 - 把这段正文放进 `prompt.submit` 的 `context`，模型读得到。`context` 每块上限 100k 字符，合计 200k。
 - 会话第一条消息先于第一份 skill 列表到（2.1.327 实测），所以那条消息留到这一轮的第一份列表再判断，加载的文字接在列表的说明后面。
+- 在 `prompt.attachment` 里调 `$.tool.call` 加载 skill 同样可用（会话第一条消息走这条路）。
+- `/clear` 换了会话 id，`$.state` 跟着清空，列表重发，下一条消息又走第一条消息的路。
+- `skill.prompt` 不带 agentId，子 agent 加载或预加载 skill 时也会发它，所以「已加载」不在这里记，只认三处：本 mod 代为加载且 `prompt.submit` 的 `next` 没有返回 `drop`；`tool.call`（`{ tool: 'Skill' }`）里没有 agentId 的调用，也就是主 agent 自己的（开着 Code Mode 也听得到）；人打的 `/name`（`prompt.submit` 的 `e.command`）。本 mod 自己的 `$.tool.call` 也经过自己的 `tool.call` hook，靠 `pending` 分开。
+- `$.tool.call` 不受人的权限规则约束（ask 当 allow，deny 不管它），所以代为加载前先 `$.tool.check`。`tool.check` 的输入里，查询没有 `tool_use_id`，调用自己的那次检查有；测试桩照这个区分。
+- `prompt.submit` 的 `settled in` 包含 `next()`，也就包含 settings 里的 UserPromptSubmit hook：本机的 Hindsight 在会话第一条消息上要 17 秒左右，mod 自己的两次请求只占 1–1.5 秒。
 - `AbovePrompt` 对每个挂了它的 plugin 各问一次，`e.plugin` 是那个 plugin：hook 只画自己那一行；`next(e)` 下面画的是点名本 plugin 的 hook 的内容。
