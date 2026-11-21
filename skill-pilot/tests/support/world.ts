@@ -55,9 +55,13 @@ export function world(engine: Engine, on: On, o: WorldOptions = {}) {
   on('prompt.attachment', (_$, e) => ({ text: e.text }))
   on('skill.prompt', (_$, e) => ({ text: e.text }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
-  on('session.append', (_$, e) => {
+  on('turn.step', async function* (_$, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
+  on('ui.invalidate', () => ({ value: undefined }))
+  on('session.append', (_$, e, next) => {
     appended.push(e)
-    return { message: e.message, uuid: 'row-' + appended.length }
+    return next(e)
   })
   return { clock, fetched, reads, toolCalls, submitted, appended }
 }

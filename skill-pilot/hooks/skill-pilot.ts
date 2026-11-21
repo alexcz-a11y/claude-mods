@@ -3,12 +3,13 @@
 import type { Register } from 'claude-code'
 
 import { canAsk } from './backend.ts'
+import { registerBand } from './band.tsx'
 import { readConfig } from './config.ts'
 import { SEARCH_OFF_REPLY, isFindSkill } from './find.ts'
 import { setCwd } from './flows/catalog.ts'
 import { findSkill } from './flows/find.ts'
 import { forgetLoaded } from './flows/load.ts'
-import { claimTurn, foldFlow, noteLoad, submitFlow } from './flows/submit.ts'
+import { claimTurn, foldFlow, noteLoad, remindIfDue, submitFlow } from './flows/submit.ts'
 import { failOpen } from './runtime.ts'
 
 export const register: Register = (on, options) => {
@@ -52,10 +53,18 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // A skill asked of the agent and still not loaded at its second step gets one reminder.
+  on('turn.step', async function* ($, e, next) {
+    if (cfg.enabled && e.agentId === undefined) await failOpen($, 'turn.step', null, () => remindIfDue($, e.turnId, e.index))
+    return yield* next(e)
+  })
+
   // The text this mod put in may not survive a compaction: every skill may be loaded again after one.
   on('session.compact', async ($, e, next) => {
     const r = await next(e)
     if (cfg.enabled) await failOpen($, 'session.compact', null, () => forgetLoaded($).then(() => null))
     return r
   })
+
+  if (cfg.enabled) registerBand(on)
 }

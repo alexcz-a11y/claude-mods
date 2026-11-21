@@ -7,7 +7,7 @@ import { canAsk } from '../backend.ts'
 import type { Config } from '../config.ts'
 import { candidatesOf, foldedListing, mergeSkills, parseListing } from '../listing.ts'
 import type { Skill } from '../listing.ts'
-import { noneBlock } from '../load.ts'
+import { noneBlock, reminder } from '../load.ts'
 import type { Delivery } from '../load.ts'
 import { trace } from '../runtime.ts'
 import type { Judgement } from '../suggest.ts'
@@ -110,5 +110,21 @@ export async function noteLoad($: EngineInterface, e: SkillPromptInput, text: st
   })
   const ticked = box.ticked
   if (ticked !== null) await setBand($, { phase: 'done', result: ticked.result, delivery: ticked.delivery })
+  return null
+}
+
+/**
+ * At a main-loop step from the second on (index 1, after the agent's first answer): a skill asked of the agent and not
+ * loaded yet gets one reminder for this turn, appended as a row the model reads.
+ */
+export async function remindIfDue($: EngineInterface, turnId: string, index: number): Promise<null> {
+  if (index < 1) return null
+  const box = { name: null as string | null }
+  await update($, TURN, (t) => {
+    const d = t?.delivery
+    box.name = t !== null && t.turnId === turnId && !t.reminded && d != null && d.route === 'asked' && !d.loaded ? d.name : null
+    return box.name === null || t === null ? t : { ...t, reminded: true }
+  })
+  if (box.name !== null) await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: reminder(box.name) }] } })
   return null
 }
