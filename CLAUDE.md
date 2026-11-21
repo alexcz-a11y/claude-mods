@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 文档：https://code.claude.com/docs/en/plugins/mods/overview （同目录下还有 `create`、`api`、`events`、`interface`、`test`、`reference`、`troubleshoot`）
 - 官方示例集合：https://github.com/anthropics/claude-code-playground/tree/main/claude-code/mods （布局与本仓库相同）
 - 需要 Claude Code v2.1.287 及以上，mod 默认启用
+- `dispatch-pilot` 已 RIP（ADR 0032）：停在 1.0.3，不再修改、不再发版，目录原样保留；`scripts/check.sh` 默认跳过它，点名时照旧检查
 
 ## mod 是什么
 
@@ -61,7 +62,7 @@ command claude plugin test ./<mod>                   # 运行该目录下全部 
 tsc -p ./<mod>                                       # 用生成的 tsconfig.json 做类型检查（需要先加载过一次 mod）
 claude -p "/<command>" --plugin-dir ./<mod>          # 非交互地验证 mod 注册的命令
 claude --debug-file ./mod-debug.log --plugin-dir ./<mod>   # 调试；日志里出现 "hooks module <mod>@inline loaded" 说明加载成功
-scripts/check.sh [<mod>]                             # 提交前的全部检查：test、validate --strict、tsc、<mod>/eval/validate.ts、marketplace 清单，再用 Claude Desktop 自带的 Claude Code 跑一遍 validate（低于 mod 的最低版本时只记 note）
+scripts/check.sh [<mod>]                             # 提交前的全部检查（不点名时跳过已 RIP 的 mod）：test、validate --strict、tsc、<mod>/eval/validate.ts、marketplace 清单，再用 Claude Desktop 自带的 Claude Code 跑一遍 validate（低于 mod 的最低版本时只记 note）
 scripts/test-one.sh <mod> <file.test.ts(x)>...       # 只跑指定的测试文件（其余的 .test.ts 和 .test.tsx 临时移走，退出时放回；不能同时跑两个）
 docs/research/event-probe/run.sh "<prompt>"          # 实测引擎在某种输入下发哪些事件、什么顺序
 claude --plugin-dir ./dispatch-pilot --plugin-dir ./docs/research/board-scenes   # 用六个固定场景目测 dispatch-pilot 的时间轴、分区面板和脚部标签（要传的密钥选项和 herdr 里的做法见它的 README）
