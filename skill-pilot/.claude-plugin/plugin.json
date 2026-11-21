@@ -1,0 +1,149 @@
+{
+  "name": "skill-pilot",
+  "version": "0.1.0",
+  "description": "Claude 之外的决策模型（默认 Nace 的 Drex Max v1.1，也可以改用 TypeSafe 的 Jev）在你每次发消息时，照 TypeSafe 的 skill_suggestion cookbook 判断要不要 skill，要的话只挑最合适的一个，并替主 agent 把它加载好（不能代为加载的就要求 agent 自己加载并跟进）。主 agent 的完整 skill 列表收起，不占上下文；输入框上方一行显示推荐了哪个、加载了没有。",
+  "author": {
+    "name": "alexcz-a11y",
+    "url": "https://github.com/alexcz-a11y"
+  },
+  "repository": "https://github.com/alexcz-a11y/claude-mods",
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.330"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "enabled": {
+      "type": "boolean",
+      "title": "启用",
+      "description": "总开关。关掉后 mod 什么都不做，skill 列表原样。",
+      "default": true
+    },
+    "backend": {
+      "type": "string",
+      "title": "决策模型的后端",
+      "description": "drex（Nace）或 jev（TypeSafe）。要有对应的密钥才能用。",
+      "options": [
+        "drex",
+        "jev"
+      ],
+      "default": "drex"
+    },
+    "drexApiKey": {
+      "type": "string",
+      "title": "Drex 的 API 密钥",
+      "description": "Nace 的密钥，只发给 Nace 的接口。",
+      "default": "",
+      "sensitive": true
+    },
+    "jevApiKey": {
+      "type": "string",
+      "title": "Jev 的 API 密钥",
+      "description": "TypeSafe 的密钥，只发给 TypeSafe 的接口。",
+      "default": "",
+      "sensitive": true
+    },
+    "drexModel": {
+      "type": "string",
+      "title": "Drex 的模型",
+      "description": "Drex 的版本；留空用 drex-max-v1.1。要写固定版本，别写别名。",
+      "default": "drex-max-v1.1"
+    },
+    "jevModel": {
+      "type": "string",
+      "title": "Jev 的模型",
+      "description": "Jev 的版本或别名；留空用 jev-latest。",
+      "default": "jev-latest"
+    },
+    "fallback": {
+      "type": "boolean",
+      "title": "失败时改问另一个后端",
+      "description": "请求失败或超时时，改问另一个后端一次。需要两个密钥。",
+      "default": false
+    },
+    "neverRecommend": {
+      "type": "string",
+      "title": "永不推荐",
+      "description": "这些 skill 永远不会被推荐或代为加载（仍可按名字加载、用 find-skill 查到）。写列表里的完整名字，逗号或空格分隔，例如 superpowers:brainstorming。",
+      "default": ""
+    },
+    "neverHide": {
+      "type": "string",
+      "title": "永不屏蔽",
+      "description": "收起 skill 列表时，这些 skill 照原样留在列表里。写列表里的完整名字，逗号或空格分隔。",
+      "default": ""
+    },
+    "timeoutMs": {
+      "type": "string",
+      "title": "时限（毫秒）",
+      "description": "发消息时最多等判断这么久，到时放行。",
+      "options": [
+        "1000",
+        "2000",
+        "3000",
+        "4000",
+        "5000",
+        "6000",
+        "8000"
+      ],
+      "default": "4000"
+    },
+    "skillAction": {
+      "type": "string",
+      "options": [
+        "0.10",
+        "0.15",
+        "0.20",
+        "0.25",
+        "0.30",
+        "0.35",
+        "0.40",
+        "0.45",
+        "0.50",
+        "0.55",
+        "0.60"
+      ],
+      "default": "0.30",
+      "title": "动手门槛",
+      "description": "消息像是要动手做事的程度达到这个值，就考虑推荐。越高越少推荐。"
+    },
+    "skillNamed": {
+      "type": "string",
+      "options": [
+        "0.30",
+        "0.35",
+        "0.40",
+        "0.45",
+        "0.50",
+        "0.55",
+        "0.60",
+        "0.65",
+        "0.70",
+        "0.75",
+        "0.80"
+      ],
+      "default": "0.50",
+      "title": "点名门槛",
+      "description": "消息点名要用某个工具或方法的概率达到这个值，就考虑推荐。越高越少推荐。"
+    },
+    "skillFits": {
+      "type": "string",
+      "options": [
+        "0.10",
+        "0.15",
+        "0.20",
+        "0.25",
+        "0.30",
+        "0.35",
+        "0.40",
+        "0.45",
+        "0.50",
+        "0.55",
+        "0.60"
+      ],
+      "default": "0.30",
+      "title": "合适门槛",
+      "description": "最合适的候选达到这个值，才推荐。越高越少推荐。"
+    }
+  }
+}
