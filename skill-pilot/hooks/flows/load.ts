@@ -49,13 +49,14 @@ export async function forgetLoaded($: EngineInterface): Promise<void> {
 
 /**
  * Every skill.prompt, once the chain has answered: what it tells of the skill is kept; this mod's own load is captured
- * for deliver(); an agent's own load is marked loaded. The listing's name of the skill.
+ * for deliver(); an agent's own load is marked loaded. The listing's name of the skill, and whether the load was this mod's.
  */
-export async function onSkillPrompt($: EngineInterface, e: SkillPromptInput, text: string): Promise<string> {
+export async function onSkillPrompt($: EngineInterface, e: SkillPromptInput, text: string): Promise<{ name: string; ours: boolean }> {
   const name = listedName(e)
   const info = infoFromPrompt({ path: e.path, frontmatter: e.frontmatter as Record<string, unknown> }, text)
   await learn($, name, info)
-  if (pending.has(name)) captured.set(name, { text, keys: info.keys })
+  const ours = pending.has(name)
+  if (ours) captured.set(name, { text, keys: info.keys })
   else await markLoaded($, name)
-  return name
+  return { name, ours }
 }

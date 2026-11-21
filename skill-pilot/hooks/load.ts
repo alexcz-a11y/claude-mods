@@ -1,13 +1,12 @@
 // Loading the picked skill (design goal 3): for the agent where its file says that is safe, else by asking the agent.
 // The words the agent reads are here, word for word. Pure functions: no $ calls.
 import { isRisky } from './catalog.ts'
-import type { SkillInfo } from '../types'
+import type { Delivery, SkillInfo } from '../types'
 
 /** The most text loaded for the agent; above it the agent loads the skill itself (the engine reads 100,000 of one block). */
 export const INJECT_MAX = 30000
 
-/** How a message's skill reached the agent: loaded for it, already in its context, or asked of it. */
-export type Delivery = { name: string; route: 'injected' | 'in-context' | 'asked'; loaded: boolean; block: string }
+export type { Delivery }
 
 /** The listing's name of a skill skill.prompt names: a plugin's as `plugin:skill` (the engine may give the bare name). */
 export function listedName(e: { skill: string; pluginName?: string }): string {

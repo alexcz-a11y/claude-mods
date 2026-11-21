@@ -8,7 +8,7 @@ import type { Bars } from './config.ts'
 import type { Skill } from './listing.ts'
 import { SKILL_CHOICE, SKILL_GATES, SKILL_NOUL_CRITERIA, SKILL_RERANK, START_SKILL_BARS, skillFits } from './questions.ts'
 import type { Question } from './questions.ts'
-import type { SkillInfo } from '../types'
+import type { Judgement, SkillInfo } from '../types'
 
 const ACTION_BAR = START_SKILL_BARS.action
 const NAMED_BAR = START_SKILL_BARS.named
@@ -20,8 +20,7 @@ export const BATCH = 250
 /** The second request is sent only with at least this much of the deadline left. */
 export const SECOND_MIN_MS = 500
 
-/** What a message's judgement came to. */
-export type Judgement = { kind: 'skill'; skill: Skill } | { kind: 'none'; detail: string } | { kind: 'failed'; failure: Failure; detail: string }
+export type { Judgement }
 
 /** The cookbook's build_state: the message, and what came just before it. */
 export function stateOf(request: string, recent: string): { request: string; recent_context: string } {
@@ -122,13 +121,13 @@ export function pick(short: Skill[], answers: Record<string, Answer>, fits: numb
 }
 
 
-/** The first request: one choice per batch (skill_<n>), and the cookbook's three action nouls and named. */
-export function stageOne(skills: Skill[], backend: Backend): Record<string, Question> {
+/** The first request: one choice per batch (skill_<n>), and (withGate, all but find-skill) the cookbook's three action nouls and named. */
+export function stageOne(skills: Skill[], backend: Backend, withGate = true): Record<string, Question> {
   const questions: Record<string, Question> = {}
   batches(bySource(skills)).forEach((batch, i) => {
     if (choosable(batch, backend)) questions['skill_' + i] = { type: 'choice', instructions: SKILL_CHOICE, criteria: options(batch, backend) }
   })
-  for (const [id, text] of Object.entries(SKILL_GATES)) questions[id] = yesNo(text)
+  if (withGate) for (const [id, text] of Object.entries(SKILL_GATES)) questions[id] = yesNo(text)
   return questions
 }
 
@@ -184,3 +183,14 @@ export function readStageTwo(short: Skill[], r: AskResult, bars: Bars): Judgemen
 }
 
 export const SECOND_LATE = `剩下的时间不足 ${SECOND_MIN_MS} ms，没有发第二次请求`
+
+/** find-skill's answer: every skill whose fits reaches FITS_BAR (fits: the bar in use), best first, at most SHORTLIST. */
+export function pickMany(short: Skill[], answers: Record<string, Answer>, fits: number = FITS_BAR): Skill[] {
+  const known = fitsOf(short, answers)
+  return short
+    .map((s, i) => ({ s, f: known[i] }))
+    .filter((x): x is { s: Skill; f: number } => x.f !== undefined && x.f >= fits)
+    .sort((a, b) => b.f - a.f)
+    .slice(0, SHORTLIST)
+    .map((x) => x.s)
+}

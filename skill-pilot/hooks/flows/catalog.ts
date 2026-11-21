@@ -45,3 +45,9 @@ export async function infoOf($: EngineInterface, name: string): Promise<SkillInf
 export async function learn($: EngineInterface, name: string, info: SkillInfo): Promise<void> {
   await update($, KNOWN, (k) => ({ ...k, [name]: info }))
 }
+
+/** The skills known to be only a person's to start (disable-model-invocation): never offered as candidates. */
+export async function userOnlyNames($: EngineInterface): Promise<Set<string>> {
+  const known = await read($, KNOWN)
+  return new Set(Object.entries(known).filter(([, info]) => info?.userOnly === true).map(([name]) => name))
+}

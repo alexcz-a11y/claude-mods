@@ -2,7 +2,9 @@
 // Pure functions: no $ calls. parseListing and mergeSkills are dispatch-pilot 1.0.3's, word for word.
 import type { Config } from './config.ts'
 
-export type Skill = { name: string; description: string }
+import type { Skill } from '../types'
+
+export type { Skill }
 
 /** What the main agent reads in place of the listing. */
 export const LISTING_NOTE =
