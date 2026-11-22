@@ -5,24 +5,32 @@
 # with the Claude Code that Claude Desktop carries (it lags the terminal's, and
 # Desktop says nothing when it refuses a mod).
 #
-#   scripts/check.sh               every mod (each folder with .claude-plugin/plugin.json)
-#   scripts/check.sh dispatch-pilot  one mod
+#   scripts/check.sh               every mod (each folder with .claude-plugin/plugin.json), less the frozen ones
+#   scripts/check.sh dispatch-pilot  one mod (a frozen one too)
 #
 # Exits 1 when any check fails. The pre-commit hook (.githooks/pre-commit) runs it.
 set -u
 ROOT=${0:A:h:h}
 cd "$ROOT" || exit 1
 
+# Frozen mods (RIP): no longer developed, so a newer Claude Code breaking one must not block every commit. Skipped
+# unless named (docs/adr/0032-dispatch-pilot-rip.md).
+FROZEN=(dispatch-pilot)
+
 if (( $# > 0 )); then
   mods=("$@")
 else
   mods=(${(f)"$(for f in */.claude-plugin/plugin.json(N); do print -r -- ${f%%/*}; done)"})
+  for mod in $FROZEN; do
+    (( ${mods[(Ie)$mod]} )) && print -r -- "skip  $mod: frozen (RIP, docs/adr/0032); scripts/check.sh $mod still checks it"
+  done
+  mods=(${mods:|FROZEN})
 fi
 
 # The oldest Claude Code each mod asks for (its README's 「要求」). Desktop's own
 # Claude Code older than this refusing the mod is a note, not a failure: the
 # mod does not run there until Desktop updates. A mod not listed must load in it.
-typeset -A MIN_CLAUDE_CODE=(dispatch-pilot 2.1.327)
+typeset -A MIN_CLAUDE_CODE=(dispatch-pilot 2.1.327 skill-pilot 2.1.330)
 autoload -Uz is-at-least
 
 # Claude Desktop's own Claude Code: the newest it has fetched (macOS). Empty where there is no Desktop.

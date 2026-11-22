@@ -1,7 +1,7 @@
 import type { On, RenderSurface } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
-import { classify, findImages, fitCells, imageSources, pngSize } from '../hooks/core.ts'
+import { classify, findImages, fitCells, imageSources, pngSize, readsImageFiles } from '../hooks/core.ts'
 
 // 一张 1×1 的 PNG。
 const PNG =
@@ -48,12 +48,16 @@ test('PNG 宽高和格子尺寸', () => {
   expect(fitCells(1000, 1000, 80, 16)).toEqual({ columns: 34, rows: 16 })
 })
 
-function engine(on: On, surfaces: RenderSurface[], opened?: string[][], saved?: string[][]) {
+function engine(on: On, surfaces: RenderSurface[], opened?: string[][], saved?: string[][], env: Record<string, string> = {}, reads?: string[]) {
+  mock.env(on, env)
   on('session.surfaces', () => ({ value: surfaces }))
   on('session.id', () => ({ value: 's1' }))
   on('command.register', () => ({ value: { command: 'images' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('fs.read', () => ({ value: { base64: PNG } }))
+  on('fs.read', () => {
+    reads?.push('read')
+    return { value: { base64: PNG } }
+  })
   on('process.run', (_, e) => {
     if (e.argv[0] === 'open') opened?.push([...e.argv])
     else saved?.push([...e.argv])
@@ -141,8 +145,8 @@ test('Read 的图从原文件做显示用的 PNG，读不到时脚本回退到�
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await called($, 'Read', { file_path: '/Users/a/logo.png' })
 
-  // argv：sh -c SAVE sh <dir> <n> <mediaType> <source>
-  expect(saved[0]?.slice(4)).toEqual(['/tmp/image-pane/s1', '1', 'image/png', '/Users/a/logo.png'])
+  // argv：sh -c SAVE sh <dir> <n> <mediaType> <source> <长边上限> <字节上限>
+  expect(saved[0]?.slice(4, 8)).toEqual(['/tmp/image-pane/s1', '1', 'image/png', '/Users/a/logo.png'])
 })
 
 test('没有原文件路径时不传来源', async ($, on) => {
@@ -151,7 +155,7 @@ test('没有原文件路径时不传来源', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await called($, 'mcp__computer-use__app_screenshot')
 
-  expect(saved[0]?.at(-1)).toBe('')
+  expect(saved[0]?.[7]).toBe('')
 })
 
 // 兜底：结果行没经过 session.append 的 hook（mod 中途才加载）的调用，下一步从对话里收。
@@ -203,5 +207,55 @@ test('行已经手的调用不从对话里再收一次', async ($, on) => {
 
   const ui = await $.ui.mount(PANE)
   expect(await ui.find({ type: 'Text', text: /^1\/1/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+// 卡顿（0.3.0）：在 herdr 里，每张新图以约 2 MB 的 PNG 字节经 Claude Code 写给终端，输入随之冻住 2.4–4.2 秒；
+// 改成把文件路径交给终端自己读，冻结消失（实测见 README「实现说明」）。
+test('终端能自己读文件时（herdr、kitty、Ghostty，不隔 ssh）', () => {
+  expect(readsImageFiles({ termProgram: 'herdr' })).toBe(true)
+  expect(readsImageFiles({ termProgram: 'herdr', ssh: '1.2.3.4 5 6.7.8.9 22' })).toBe(true)
+  expect(readsImageFiles({ termProgram: 'ghostty' })).toBe(true)
+  expect(readsImageFiles({ term: 'xterm-kitty', kittyWindow: '1' })).toBe(true)
+  expect(readsImageFiles({ term: 'xterm-kitty', kittyWindow: '1', ssh: '1.2.3.4 5 6.7.8.9 22' })).toBe(false)
+  expect(readsImageFiles({ termProgram: 'tmux', kittyWindow: '1', tmux: '/tmp/tmux-501/default,1,0' })).toBe(false)
+  expect(readsImageFiles({ termProgram: 'iTerm.app' })).toBe(false)
+  expect(readsImageFiles({})).toBe(false)
+})
+
+test('herdr 里把图的文件路径交给终端，图片字节不经过 $', async ($, on) => {
+  const reads: string[] = []
+  const saved: string[][] = []
+  engine(on, ['terminal'], undefined, saved, { TERM_PROGRAM: 'herdr' }, reads)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await called($, 'mcp__computer-use__app_screenshot')
+
+  const ui = await $.ui.mount(PANE)
+  expect((await ui.find({ type: 'Image' }))?.props.source).toEqual({ file: '/tmp/image-pane/s1/1.png', format: 'png' })
+  expect(reads).toEqual([])
+  // 终端自己读文件，不受 2 MiB 字节上限限制，长边仍到 1600。
+  expect(saved[0]?.slice(8)).toEqual(['1600', '2000000'])
+  await ui.unmount()
+})
+
+test('iTerm2 里仍送 PNG 字节，并且缩得更小', async ($, on) => {
+  const saved: string[][] = []
+  engine(on, ['terminal'], undefined, saved, { TERM_PROGRAM: 'iTerm.app' })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await called($, 'mcp__computer-use__app_screenshot')
+
+  const ui = await $.ui.mount(PANE)
+  expect((await ui.find({ type: 'Image' }))?.props.source).toEqual({ png: PNG })
+  expect(saved[0]?.slice(8)).toEqual(['1000', '1000000'])
+  await ui.unmount()
+})
+
+test('隔着 ssh 的 kitty 读不到这台机器的文件，送字节', async ($, on) => {
+  engine(on, ['terminal'], undefined, undefined, { TERM: 'xterm-kitty', KITTY_WINDOW_ID: '1', SSH_CONNECTION: '1.2.3.4 5 6.7.8.9 22' })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await called($, 'mcp__computer-use__app_screenshot')
+
+  const ui = await $.ui.mount(PANE)
+  expect((await ui.find({ type: 'Image' }))?.props.source).toEqual({ png: PNG })
   await ui.unmount()
 })

@@ -1,5 +1,7 @@
 # dispatch-pilot
 
+> **RIP · 2026-11-21 起停止开发。** 停在 1.0.3：不再修改、不再发版，代码和文档原样留作记录；以后的 Claude Code 上能不能加载、行为是否照旧，不再验证。原因：调研后发现，决策模型对判断每一步该用哪一档 effort 意义不大。skill 推荐会单独做成一个新 mod；用它时请关掉 dispatch-pilot，或者关掉它的 `skills` 开关，否则两个 mod 都会收起 skill 列表。见 [ADR 0032](../docs/adr/0032-dispatch-pilot-rip.md)。
+
 dispatch-pilot 请 Claude 之外的一个决策模型来判断工作有多难，再由 mod 自己的规则定下主 agent 用哪一档 effort、派出的 agent 用哪个模型和哪一档 effort。决策模型默认是 Nace 的 Drex（`drex-max-v1.1`），也可以改用 TypeSafe 的 Jev（`jev-latest`）。它还收起引擎给主 agent 的完整 skill 列表，改为在你发消息时最多推荐一个合适的 skill。
 
 主 agent 的模型从不改变，所以 prompt cache 不受影响。普通会话和 Code Mode 会话走同一套代码，行为相同。

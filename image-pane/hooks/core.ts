@@ -101,3 +101,16 @@ export function imageSources(text: string): string[] {
   // 路径里可能有空格（macOS 截屏的文件名），所以一直取到 `]`。
   return [...text.matchAll(/\[Image: source: ([^\]]+?)\s*\]/g)].map(m => m[1] ?? '').filter(Boolean)
 }
+
+// 终端能不能自己读图片文件（Image 的 `{ file, format: 'png' }`）。能读时图片字节不经过 Claude Code 和 pty：
+// 在 herdr 里，每张新图以约 2 MB 的 PNG 字节写给终端时，输入会冻住 2.4–4.2 秒（0.3.0 实测，README「实现说明」）。
+// 引擎文档：文件来源 kitty 和 Ghostty 能读，iTerm2 只收字节，tmux 只转发字节；隔着 ssh 的终端读不到这台机器的文件。
+// herdr 的 server 持有 Claude Code 的 pty，和它在同一台机器上，所以 herdr 不看 ssh；tmux 套在里面时按 tmux 算。
+export type TerminalEnv = { termProgram?: string; term?: string; kittyWindow?: string; ssh?: string; tmux?: string }
+
+export function readsImageFiles(env: TerminalEnv): boolean {
+  if (env.termProgram === 'herdr') return true
+  if (env.termProgram === 'tmux' || env.tmux) return false
+  if (env.ssh) return false
+  return env.termProgram === 'ghostty' || env.termProgram === 'kitty' || env.term === 'xterm-kitty' || env.term === 'xterm-ghostty' || !!env.kittyWindow
+}
