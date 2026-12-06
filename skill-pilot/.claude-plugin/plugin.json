@@ -1,7 +1,7 @@
 {
   "name": "skill-pilot",
-  "version": "0.1.0",
-  "description": "Claude 之外的决策模型（默认 Nace 的 Drex Max v1.1，也可以改用 TypeSafe 的 Jev）在你每次发消息时，照 TypeSafe 的 skill_suggestion cookbook 判断要不要 skill，要的话只挑最合适的一个，并替主 agent 把它加载好（不能代为加载的就要求 agent 自己加载并跟进）。主 agent 的完整 skill 列表收起，不占上下文；输入框上方一行显示推荐了哪个、加载了没有。",
+  "version": "0.1.1",
+  "description": "Claude 之外的决策模型（默认 Nace 的 Drex Max v1.2，也可以改用 TypeSafe 的 Jev）在你每次发消息时，照 TypeSafe 的 skill_suggestion cookbook 判断要不要 skill，要的话只挑最合适的一个，并替主 agent 把它加载好（不能代为加载的就要求 agent 自己加载并跟进）。主 agent 的完整 skill 列表收起，不占上下文；输入框上方一行显示推荐了哪个、加载了没有。",
   "author": {
     "name": "alexcz-a11y",
     "url": "https://github.com/alexcz-a11y"
@@ -46,8 +46,8 @@
     "drexModel": {
       "type": "string",
       "title": "Drex 的模型",
-      "description": "Drex 的版本；留空用 drex-max-v1.1。要写固定版本，别写别名。",
-      "default": "drex-max-v1.1"
+      "description": "Drex 的版本；留空用 drex-max-v1.2。要写固定版本，别写别名。",
+      "default": "drex-max-v1.2"
     },
     "jevModel": {
       "type": "string",

@@ -1,6 +1,6 @@
 # skill-pilot
 
-在你每次发消息时，用 Claude 之外的决策模型（默认 Nace 的 Drex Max v1.1，也可以改用 TypeSafe 的 Jev）判断这条消息要不要 skill；要的话只挑最合适的一个，并替主 agent 加载好。主 agent 的完整 skill 列表收起，不占上下文。
+在你每次发消息时，用 Claude 之外的决策模型（默认 Nace 的 Drex Max v1.2，也可以改用 TypeSafe 的 Jev）判断这条消息要不要 skill；要的话只挑最合适的一个，并替主 agent 加载好。主 agent 的完整 skill 列表收起，不占上下文。
 
 - **列表收起**：主 agent 看到的 skill 列表换成一段说明。说明告诉它：合适的 skill 会随消息加载或点名；找别的 skill 用 `skill-pilot:find-skill`；任何 skill 仍能按完整名字用 Skill 工具加载。你在「永不屏蔽」里写的 skill 照原样留在列表里。派出的 agent 的列表不收起。
 - **每条消息挑一个**：只判断你自己发的消息，后台通知和 agent 交回的报告不判断。照 TypeSafe 的 skill_suggestion cookbook 发两次请求：
@@ -36,7 +36,7 @@
 | `enabled` | 开 | 总开关。关掉后什么都不做，列表原样 |
 | `backend` | `drex` | `drex`（Nace）或 `jev`（TypeSafe） |
 | `drexApiKey` / `jevApiKey` | 空 | 对应后端的密钥 |
-| `drexModel` | `drex-max-v1.1` | Drex 的固定版本，不要写别名 |
+| `drexModel` | `drex-max-v1.2` | Drex 的固定版本，不要写别名 |
 | `jevModel` | `jev-latest` | Jev 的版本或别名 |
 | `fallback` | 关 | 请求失败或超时时改问另一个后端一次，需要两个密钥 |
 | `neverRecommend` | 空 | 永不推荐：这些 skill 不会被推荐或代为加载，仍可按名字加载、用 find-skill 查到。写列表里的完整名字，逗号或空格分隔 |
@@ -69,4 +69,6 @@ claude plugin install skill-pilot@alex-mods --scope user
 
 开发说明（结构、测试、已实测的引擎行为）见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
-测试时的 Claude Code 版本：0.1.0 是 2.1.330（测试、validate、类型检查，加上上面的实机验证）。
+测试时的 Claude Code 版本：0.1.0 是 2.1.330（测试、validate、类型检查，加上上面的实机验证）；0.1.1 是 2.1.331（测试、validate、类型检查，没有重做实机验证）。
+
+0.1.1 只换了 Drex 的固定版本：Nace 在 2026-11-25 让 `drex-max-v1.1` 退役，改由 `drex-max-v1.2` 回答，回答里的 `model` 也写 v1.2，0.1.0 因此每条消息都显示「没判断成：模型版本不符」。

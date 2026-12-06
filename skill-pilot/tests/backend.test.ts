@@ -70,7 +70,7 @@ function goodAnswers() {
     pick: { type: 'choice', choice: 'b', probabilities: { a: 0.3, b: 0.7 }, confidence: 0.4 },
   }
 }
-const drexBody = (over: Record<string, unknown> = {}) => ({ model: 'drex-max-v1.1', answers: goodAnswers(), usage: { input_tokens: 90, output_tokens: 3 }, request_id: 'req_d', ...over })
+const drexBody = (over: Record<string, unknown> = {}) => ({ model: 'drex-max-v1.2', answers: goodAnswers(), usage: { input_tokens: 90, output_tokens: 3 }, request_id: 'req_d', ...over })
 const jevBody = (over: Record<string, unknown> = {}) => ({ model: 'jev-1.14.0', answers: goodAnswers(), usage: { input_tokens: 90, output_tokens: 3 }, ...over })
 
 const drexOnly: Config = readConfig({ drexApiKey: 'nace_sk_test' })
@@ -92,8 +92,8 @@ test('发给 Drex 的请求：地址、密钥头、固定版本、state 和题',
   expect(DREX_URL).toBe('https://console.nace.ai/v1/systemone')
   expect(calls[0]!.method).toBe('POST')
   expect(calls[0]!.headers).toEqual({ authorization: 'Bearer nace_sk_test', 'content-type': 'application/json' })
-  expect(JSON.parse(calls[0]!.body)).toEqual({ model: 'drex-max-v1.1', state: REQ.state, questions: QUESTIONS })
-  expect(r).toEqual({ ok: true, answers: EXPECTED, model: 'drex-max-v1.1', backend: 'drex', ms: 120 })
+  expect(JSON.parse(calls[0]!.body)).toEqual({ model: 'drex-max-v1.2', state: REQ.state, questions: QUESTIONS })
+  expect(r).toEqual({ ok: true, answers: EXPECTED, model: 'drex-max-v1.2', backend: 'drex', ms: 120 })
 })
 
 test('score 的概率从字符串键转成数组', async () => {
@@ -108,7 +108,7 @@ test('score 的概率从字符串键转成数组', async () => {
   const answers = { open: { type: 'score', score: 2.5, probabilities: { '4': 0.25, '2': 0.5, '0': 0, '3': 0.25, '1': 0 } } }
   const second = fakeIo([{ body: drexBody({ answers }) }])
   const r5 = await ask(second.io, drexOnly, { state: {}, questions: five }, 4000)
-  expect(r5).toEqual({ ok: true, answers: { open: { type: 'score', score: 2.5, probabilities: [0, 0, 0.5, 0.25, 0.25] } }, model: 'drex-max-v1.1', backend: 'drex', ms: 0 })
+  expect(r5).toEqual({ ok: true, answers: { open: { type: 'score', score: 2.5, probabilities: [0, 0, 0.5, 0.25, 0.25] } }, model: 'drex-max-v1.2', backend: 'drex', ms: 0 })
 })
 
 test('回答缺一道题、类型不对、概率不是数，都是 bad-answer（Review Focus 2）', async () => {
@@ -218,7 +218,7 @@ test('noul 不在 0 到 1 之间、score 的概率个数不对：bad-answer', as
 })
 
 test('回答不是 JSON、没有 answers：bad-answer', async () => {
-  for (const reply of [{ text: '<html>gateway</html>' }, { text: 'null' }, { body: { model: 'drex-max-v1.1' } }]) {
+  for (const reply of [{ text: '<html>gateway</html>' }, { text: 'null' }, { body: { model: 'drex-max-v1.2' } }]) {
     const { io, calls } = fakeIo([reply])
     const r = await ask(io, drexOnly, REQ, 4000)
     expect(calls).toHaveLength(1)
@@ -228,7 +228,7 @@ test('回答不是 JSON、没有 answers：bad-answer', async () => {
 
 test('多回来的题不算错，也不带进结果', async () => {
   const { io } = fakeIo([{ body: drexBody({ answers: { ...goodAnswers(), extra: { type: 'noul', noul: 2 } } }) }])
-  expect(await ask(io, drexOnly, REQ, 4000)).toEqual({ ok: true, answers: EXPECTED, model: 'drex-max-v1.1', backend: 'drex', ms: 0 })
+  expect(await ask(io, drexOnly, REQ, 4000)).toEqual({ ok: true, answers: EXPECTED, model: 'drex-max-v1.2', backend: 'drex', ms: 0 })
 })
 
 test('改问的那家也失败：结果写后答的那家，第一次的失败还在', async () => {
@@ -242,7 +242,7 @@ test('从 Jev 改问 Drex 也行', async () => {
   const { io, calls } = fakeIo([{ status: 502 }, { body: drexBody() }])
   const r = await ask(io, both(true, 'jev'), REQ, 4000)
   expect(calls.map((c) => c.url)).toEqual([JEV_URL, DREX_URL])
-  expect(r).toEqual({ ok: true, answers: EXPECTED, model: 'drex-max-v1.1', backend: 'drex', ms: 0, firstFailure: { reason: 'http', backend: 'jev', status: 502 } })
+  expect(r).toEqual({ ok: true, answers: EXPECTED, model: 'drex-max-v1.2', backend: 'drex', ms: 0, firstFailure: { reason: 'http', backend: 'jev', status: 502 } })
 })
 
 test('时限由第一次请求和改问共用', async () => {

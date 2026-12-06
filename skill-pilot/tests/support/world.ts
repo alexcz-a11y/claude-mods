@@ -35,7 +35,7 @@ export function world(engine: Engine, on: On, o: WorldOptions = {}) {
     fetched.push(body)
     const answers = (await o.answer?.(body, fetched.length)) ?? null
     if (answers === null) return { value: { status: 500, ok: false, headers: {}, text: '' } }
-    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ model: 'drex-max-v1.1', answers, request_id: 'req_t' }) } }
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ model: 'drex-max-v1.2', answers, request_id: 'req_t' }) } }
   })
   on('env.get', (_$, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
   on('fs.read', (_$, e) => {

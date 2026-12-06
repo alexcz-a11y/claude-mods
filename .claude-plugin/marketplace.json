@@ -19,7 +19,7 @@
     {
       "name": "skill-pilot",
       "source": "./skill-pilot",
-      "description": "Claude 之外的决策模型（默认 Nace 的 Drex Max v1.1，也可以改用 TypeSafe 的 Jev）在你每次发消息时判断要不要 skill，只挑最合适的一个并替主 agent 加载好（不能代为加载的就要求 agent 自己加载并跟进）。主 agent 的完整 skill 列表收起，不占上下文；输入框上方一行显示推荐了哪个、加载了没有。需要 Claude Code 2.1.330 及以上，不要和 dispatch-pilot 同时开。"
+      "description": "Claude 之外的决策模型（默认 Nace 的 Drex Max v1.2，也可以改用 TypeSafe 的 Jev）在你每次发消息时判断要不要 skill，只挑最合适的一个并替主 agent 加载好（不能代为加载的就要求 agent 自己加载并跟进）。主 agent 的完整 skill 列表收起，不占上下文；输入框上方一行显示推荐了哪个、加载了没有。需要 Claude Code 2.1.330 及以上，不要和 dispatch-pilot 同时开。"
     }
   ]
 }

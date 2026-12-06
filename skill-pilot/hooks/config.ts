@@ -55,7 +55,7 @@ export function readConfig(options: Record<string, unknown>): Config {
     fallback: bool(options.fallback, false),
     drexApiKey: text(options.drexApiKey, ''),
     jevApiKey: text(options.jevApiKey, ''),
-    drexModel: text(options.drexModel, 'drex-max-v1.1'),
+    drexModel: text(options.drexModel, 'drex-max-v1.2'),
     jevModel: text(options.jevModel, 'jev-latest'),
     neverRecommend: parseNames(options.neverRecommend),
     neverHide: parseNames(options.neverHide),

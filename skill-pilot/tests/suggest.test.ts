@@ -13,7 +13,7 @@ const BARS = readConfig({}).bars
 
 const noul = (p: number): Answer => ({ type: 'noul', noul: p })
 const choice = (pick: string, probabilities: Record<string, number>): Answer => ({ type: 'choice', choice: pick, probabilities })
-const ok = (answers: Record<string, Answer>): AskResult => ({ ok: true, answers, model: 'drex-max-v1.1', backend: 'drex', ms: 10 })
+const ok = (answers: Record<string, Answer>): AskResult => ({ ok: true, answers, model: 'drex-max-v1.2', backend: 'drex', ms: 10 })
 const gate = (acts: number, procedure: number, prose: number, named: number) => ({
   acts_on_user_system: noul(acts),
   would_follow_documented_procedure: noul(procedure),
