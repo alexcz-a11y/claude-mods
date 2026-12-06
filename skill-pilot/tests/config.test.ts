@@ -9,7 +9,7 @@ test('默认值', () => {
     fallback: false,
     drexApiKey: '',
     jevApiKey: '',
-    drexModel: 'drex-max-v1.1',
+    drexModel: 'drex-max-v1.2',
     jevModel: 'jev-latest',
     neverRecommend: [],
     neverHide: [],
@@ -28,7 +28,7 @@ test('选项读法：数字、门槛、空白的模型名、不认识的后端',
   const cfg = readConfig({ timeoutMs: '9000', skillFits: '0.45', drexModel: '  ', backend: 'other', neverHide: 'a, b' })
   expect(cfg.timeoutMs).toBe(9000)
   expect(cfg.bars.fits).toBe(0.45)
-  expect(cfg.drexModel).toBe('drex-max-v1.1')
+  expect(cfg.drexModel).toBe('drex-max-v1.2')
   expect(cfg.backend).toBe('drex')
   expect(cfg.neverHide).toEqual(['a', 'b'])
   expect(readConfig({ timeoutMs: 'abc' }).timeoutMs).toBe(4000)
